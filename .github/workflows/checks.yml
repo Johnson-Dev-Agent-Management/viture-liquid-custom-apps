@@ -1,0 +1,48 @@
+name: Check demo
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and browser smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+      - if: runner.os == 'Linux'
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - if: runner.os == 'Windows'
+        run: npx --no-install playwright install --only-shell chromium
+      - run: npm run test:browser
+
+  repository-checks:
+    name: repository-checks
+    if: ${{ always() }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require successful Windows and Linux jobs
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: test "$RESULT" = success

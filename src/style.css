@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif; color: #212823; background: #eff2ed; }
+body { margin: 0; }
+main { width: min(960px, 90%); margin: auto; }
+header { display: flex; align-items: center; gap: .65rem; padding: 1.4rem 0; border-bottom: 1px solid #c5ccc4; font-weight: 650; }
+.mark { background: #272e2a; color: #e4f2a7; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; font-size: 1.5rem; line-height: 1; }
+h1 { margin: clamp(2rem,5vw,3.75rem) 0 .6rem; font-size: clamp(3rem,7vw,5.25rem); letter-spacing: -.075em; font-weight: 600; line-height: 1; }
+h1 span { color: #7361c4; }
+p { margin: 0; line-height: 1.5; color: #465249; }
+.intro { margin-bottom: 1.5rem; }
+
+.stage { background: radial-gradient(ellipse at 50% 48%, #2b4149, #17242a 80%); border-radius: 16px; position: relative; overflow: hidden; }
+#table { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; }
+#table:focus-visible { outline: 3px solid #ad9ee9; outline-offset: -4px; }
+#note { position: absolute; bottom: 12px; left: 18px; color: #deefec; pointer-events: none; font-size: .9rem; }
+.tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 .5rem; }
+button, select { font: inherit; border-radius: 7px; padding: .48rem .9rem; border: 1px solid #a6afa7; background: #f7f9f6; }
+button { cursor: pointer; }
+#keys { font-size: .88rem; margin-bottom: 1.25rem; }
+.controls { border-top: 1px solid #c5ccc4; }
+.controls, .buttons { display: flex; align-items: center; gap: 1rem; }
+.controls { justify-content: space-between; padding: 1.4rem 0 2rem; }
+h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
+.controls p, label { font-size: .92rem; }
+#xr, select { font: inherit; border-radius: 8px; padding: .65rem 1rem; }
+#xr { border: 0; background: #292e27; color: #fff; cursor: pointer; white-space: nowrap; }
+#xr:disabled { background: #d6dcd4; color: #4c564e; cursor: default; }
+@media (max-width: 580px) { .controls { align-items: flex-start; flex-direction: column; } }

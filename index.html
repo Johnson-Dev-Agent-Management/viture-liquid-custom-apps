@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#eff2ed">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <title>Hologram workbench · Liquid WebXR</title>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="mark" aria-hidden="true">◇</span> Liquid WebXR</header>
+    <section aria-labelledby="title">
+      <h1 id="title">Hologram workbench<span>.</span></h1>
+      <p class="intro">Pinch a block to carry it. Pinch opposite corners with both hands to stretch it.</p>
+      <div id="desktop">
+        <div class="stage">
+          <canvas width="900" height="370" id="table" tabindex="0" aria-label="Interactive tabletop" aria-describedby="keys">Use the block selector and buttons below to arrange the tabletop.</canvas>
+          <output id="note" aria-live="polite"></output>
+        </div>
+        <div class="tools">
+          <label>Block <select id="block"></select></label>
+          <button id="grab">Grab block</button>
+          <button id="smaller" aria-label="Shrink block">Shrink</button>
+          <button id="larger" aria-label="Grow block">Grow</button>
+        </div>
+        <p id="keys">Drag to place or stack. With the tabletop focused, press Space to grab or place, arrow keys to move, and Esc to cancel.</p>
+      </div>
+      <div class="controls">
+        <div><h2>Immersive view</h2><p id="status" role="status">Checking WebXR availability…</p></div>
+        <div class="buttons">
+          <label id="mode-picker" hidden>Mode <select id="mode"></select></label>
+          <button id="xr" disabled>Enter XR</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
