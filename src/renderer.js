@@ -62,6 +62,39 @@ function boxVertices() {
   return new Float32Array(vertices);
 }
 
+function createLabel(gl) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 96;
+  const pen = canvas.getContext('2d');
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  let previous;
+  return (title, subtitle = '') => {
+    if (previous !== title + subtitle) {
+      previous = title + subtitle;
+      pen.fillStyle = '#192d32';
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.fillStyle = '#ffffff';
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      pen.font = subtitle ? 'bold 48px sans-serif' : 'bold 32px sans-serif';
+      pen.fillText(title, 192, subtitle ? 31 : 48, 362);
+      if (subtitle) {
+        pen.font = '24px sans-serif';
+        pen.fillText(subtitle, 192, 74);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    }
+    return texture;
+  };
+}
+
 export function createRenderer(gl) {
   const program = gl.createProgram();
   shader(gl, program, gl.VERTEX_SHADER, vertex);
@@ -77,49 +110,36 @@ export function createRenderer(gl) {
     gl.enableVertexAttribArray(attribute);
     gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, 24, offset);
   }
-  const sign = document.createElement('canvas');
-  sign.width = 256;
-  sign.height = 96;
-  const pen = sign.getContext('2d');
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  let previousHands;
-  function updateSign(hasHands) {
-    if (hasHands === previousHands) return;
-    previousHands = hasHands;
-    pen.fillStyle = '#24333a';
-    pen.fillRect(0, 0, sign.width, sign.height);
-    pen.fillStyle = '#ffffff';
-    pen.textAlign = 'center';
-    pen.textBaseline = 'middle';
-    pen.font = 'bold 45px sans-serif';
-    pen.fillText('Exit XR', 128, 33);
-    pen.font = '21px sans-serif';
-    pen.fillText(hasHands ? 'Aim here and pinch' : 'Show hands or exit', 128, 74);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sign);
-  }
+  const exitLabel = createLabel(gl);
+  const gripLabel = createLabel(gl);
   const transform = gl.getUniformLocation(program, 'transform');
   const highlight = gl.getUniformLocation(program, 'highlight');
   const color = gl.getUniformLocation(program, 'color');
   const kind = gl.getUniformLocation(program, 'kind');
   const viewProjection = mat4.create();
   const projected = mat4.create();
-  return (layer, pose, anchor, bench, samples) => {
-    updateSign(samples.size > 0);
+  return (layer, pose, anchor, bench, samples, cue) => {
     const models = [];
-    function box(pos, size, color, kind, selected = false) {
-      models.push({ model: boxModel(anchor, pos, size), color, kind, selected });
+    function box(pos, size, color, kind, selected = false, texture = null, overlay = false) {
+      models.push({ model: boxModel(anchor, pos, size), color, kind, selected, texture, overlay });
     }
     box([0, -0.009, 0], [table.halfX * 2, 0.018, table.halfZ * 2], [0.09, 0.17, 0.19], 2);
+    const active = bench.active;
     for (const block of bench.blocks) {
-      box(block.pos, block.size, block.color, 0, bench.active?.block === block);
+      box(block.pos, block.size, block.color, 0, active?.block === block);
     }
-    box(exitPos, exitSize, [1, 1, 1], 1);
-    for (const {point, gap} of samples.values()) {
-      box(point, [0.009, 0.009, 0.009], gap < 0.018 ? [1, 0.85, 0.42] : [0.75, 1, 1], 3);
+    box(exitPos, exitSize, [1, 1, 1], 1, false,
+      exitLabel('Exit XR', samples.size ? 'Aim here and pinch' : 'Show hands or exit'));
+    if (cue) {
+      const { pos, size } = active.block;
+      box([pos[0], pos[1] + size[1] / 2 + 0.028, pos[2]], [0.19, 0.036, 0.001],
+        [1, 1, 1], 1, false, gripLabel(cue.text));
+    }
+    for (const [id, { point, gap }] of samples) {
+      const ready = cue?.readyHand === id;
+      const edge = ready ? 0.014 : 0.009;
+      const tint = ready ? [0.56, 1, 0.24] : gap < 0.018 ? [1, 0.85, 0.42] : [0.75, 1, 1];
+      box(point, [edge, edge, edge], tint, 3, false, null, ready);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
     gl.clearColor(0, 0, 0, 0);
@@ -134,7 +154,11 @@ export function createRenderer(gl) {
         gl.uniform1f(highlight, target.selected ? 1.18 : 1);
         gl.uniform3fv(color, target.color);
         gl.uniform1i(kind, target.kind);
+        if (target.texture) gl.bindTexture(gl.TEXTURE_2D, target.texture);
+        // The free-hand cue remains visible when its midpoint is just inside the block.
+        if (target.overlay) gl.disable(gl.DEPTH_TEST);
         gl.drawArrays(gl.TRIANGLES, 0, 36);
+        if (target.overlay) gl.enable(gl.DEPTH_TEST);
       }
     }
   };

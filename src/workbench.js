@@ -2,6 +2,8 @@ export const table = { halfX: 0.34, halfZ: 0.23 };
 export const minSize = 0.045;
 export const maxSize = 0.18;
 export const maxAspect = 3;
+const minGripSeparation = 0.03;
+const secondGripReach = 0.02;
 const epsilon = 0.00001;
 const add = (a, b) => a.map((v, i) => v + b[i]);
 const sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -21,10 +23,9 @@ export function corners(block) {
     v + ((index & (1 << axis)) ? 1 : -1) * block.size[axis] / 2));
 }
 
-function cornerAt(block, point) {
-  const distances = corners(block).map(c => Math.hypot(...sub(c, point)));
-  const closest = Math.min(...distances);
-  return closest <= 0.024 ? distances.indexOf(closest) : -1;
+function distanceToBlock(block, point) {
+  return Math.hypot(...point.map((v, i) =>
+    Math.max(0, Math.abs(v - block.pos[i]) - block.size[i] / 2)));
 }
 
 function overlaps(a, b, axis) {
@@ -78,17 +79,31 @@ export class Workbench {
       return false;
     }
     this.active = { block, original: { pos: [...block.pos], size: [...block.size] },
-      hands: new Map([[id, [...point]]]), offset: sub(block.pos, point), corner: cornerAt(block, point), resize: null };
+      hands: new Map([[id, [...point]]]), offset: sub(block.pos, point), resize: null };
     this.lastMessage = 'Holding ' + block.name + '.';
     return true;
   }
 
-  join(id, point) {
+  canJoin(id, point) {
     const a = this.active;
-    if (a.hands.has(id) || a.hands.size !== 1 || a.corner < 0 || cornerAt(a.block, point) !== (a.corner ^ 7)) return false;
-    const first = [...a.hands.values()][0];
+    if (!a || a.hands.size !== 1 || a.hands.has(id)) return false;
+    const first = a.hands.values().next().value;
+    if (Math.hypot(...sub(point, first)) + epsilon < minGripSeparation) return false;
+    const distance = distanceToBlock(a.block, point);
+    return distance <= secondGripReach + epsilon && !this.blocks.some(other =>
+      other !== a.block && distanceToBlock(other, point) + epsilon < distance);
+  }
+
+  join(id, point) {
+    if (!this.canJoin(id, point)) return false;
+    const a = this.active;
+    const first = a.hands.values().next().value;
     a.hands.set(id, [...point]);
-    a.resize = { start: sub(point, first), size: [...a.block.size], offset: sub(a.block.pos, midpoint(first, point)) };
+    a.resize = {
+      span: Math.hypot(...sub(point, first)),
+      size: [...a.block.size],
+      offset: sub(a.block.pos, midpoint(first, point)),
+    };
     this.lastMessage = 'Resizing ' + a.block.name + '.';
     return true;
   }
@@ -99,11 +114,11 @@ export class Workbench {
     a.hands.set(id, [...point]);
     if (a.resize) {
       const [first, second] = a.hands.values();
-      const separation = sub(second, first);
-      // Signed changes shrink to the minimum if the fingers cross.
-      a.block.size = boundedSize(separation.map((v, i) =>
-        a.resize.size[i] + Math.sign(a.resize.start[i]) * (v - a.resize.start[i])));
-      a.block.pos = add(midpoint(first, second), a.resize.offset);
+      const { span, size, offset } = a.resize;
+      const scale = clamp(Math.hypot(...sub(second, first)) / span,
+        minSize / Math.min(...size), maxSize / Math.max(...size));
+      a.block.size = size.map(edge => edge * scale);
+      a.block.pos = add(midpoint(first, second), offset.map(v => v * scale));
     } else {
       a.block.pos = add(point, a.offset);
     }
@@ -116,7 +131,6 @@ export class Workbench {
       const remaining = [...a.hands.values()][0];
       a.resize = null;
       a.offset = sub(a.block.pos, remaining);
-      a.corner = cornerAt(a.block, remaining);
       this.lastMessage = 'Holding ' + a.block.name + '.';
       return;
     }

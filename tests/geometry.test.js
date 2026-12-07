@@ -44,34 +44,71 @@ test('overhanging and off-table drops roll back, touching edges may rest side by
   b.pos = [-0.055,0.035,0];
   close(restingPosition(b,w.blocks), b.pos);
 });
-test('opposite corners scale by axis around the moving midpoint and handoff preserves offset', () => {
-  const w = new Workbench();
-  const b = w.blocks[1];
-  const c = corners(b);
-  assert.ok(w.begin('right', c[0]));
-  assert.equal(w.begin('left', c[3]), false);
-  assert.equal(w.begin('left', w.blocks[0].pos), false);
-  assert.ok(w.begin('left', c[7]));
-  w.move('left', c[7].map((v,i) => v+[0.02,0.04,0][i]));
-  close(b.size, [0.09,0.11,0.07]);
-  close(b.pos,[0.03,0.055,0.03]);
-  w.release('right');
-  const remaining = w.active.hands.get('left');
-  w.move('left', remaining.map((v,i) => v+(i===0?0.02:0)));
-  close(b.pos,[0.05,0.055,0.03]);
-  w.release('left');
-  close(b.pos,[0.05,0.055,0.03]);
+test('a face grip accepts separated points on the same face and the opposite face', () => {
+  const w = new Workbench(), block = w.blocks[0];
+  const first = [-0.15, 0.10, 0];
+  assert.ok(w.begin('one', first));
+  assert.equal(w.canJoin('one', [-0.1, 0.1, 0]), false);
+  assert.equal(w.canJoin('two', [-0.121, 0.1, 0]), false);
+  assert.ok(w.canJoin('two', [-0.12, 0.1, 0])); // 3 cm apart
+  assert.ok(w.canJoin('two', [-0.09, 0.115, 0.06])); // 1.5 cm above a corner
+  assert.equal(w.canJoin('two', [-0.09, 0.125, 0.06]), false);
+  assert.equal(w.canJoin('two', w.blocks[1].pos), false);
+  assert.ok(w.canJoin('two', [-0.15, 0, 0]));
+  assert.ok(w.begin('two', [-0.10, 0.10, 0]));
+  close(block.pos, [-0.15,0.05,0]);
+  close(block.size, [0.12,0.10,0.12]);
+  assert.equal(w.begin('three', first), false);
 });
-test('size and aspect limits hold for expansion, crossed fingers and contraction', () => {
-  close(boundedSize([100,1,1]), [0.18,0.18,0.18]);
-  close(boundedSize([0,0.5,0.08]), [0.045,0.135,0.08]);
-  const w = new Workbench();
-  const b = w.blocks[1], c = corners(b);
-  w.begin('a', c[0]); w.begin('b', c[7]);
-  w.move('b', c[0].map(v=>v-0.1));
-  close(b.size, [0.045,0.045,0.045]);
+test('uniform resize about an off-center midpoint scales depth and hands off without a jump', () => {
+  const w = new Workbench(), b = w.blocks[0];
+  const first = [-0.175,0.1,0.03], second = [-0.125,0.1,0.03];
+  w.begin('a', first); w.begin('b', second);
+  w.move('b', [-0.10,0.1,0.03]);
+  close(b.size, [0.18,0.15,0.18]);
+  close(b.pos, [-0.1375,0.025,-0.015]);
+  w.move('b', [-0.15,0.1,0.03]);
+  close(b.size, [0.06,0.05,0.06]);
+  close(b.pos, [-0.1625,0.075,0.015]);
+  w.release('a');
+  w.move('b', [-0.15,0.1,0.03]);
+  close(b.pos, [-0.1625,0.075,0.015]);
+  w.move('b', [-0.14,0.15,0.04]);
+  close(b.pos, [-0.1525,0.125,0.025]);
+  w.release('b');
+  close(b.pos, [-0.1525,0.025,0.025]);
+});
+test('separated corners on one face or across the diagonal latch and preserve edge and aspect bounds', () => {
+  const w = new Workbench(), b = w.blocks[0], c = corners(b);
+  w.begin('a', c[0]);
+  assert.ok(w.canJoin('b', c[3]));
+  assert.ok(w.begin('b', c[7]));
+  w.move('b', [1,1,1]);
+  close(b.size, [0.18,0.15,0.18]);
+  w.move('b', c[0]);
+  close(b.size, [0.054,0.045,0.054]);
   w.cancel();
-  close(b.size, [0.07,0.07,0.07]);
+  close(b.size, initialBlocks()[0].size);
+  close(b.pos, initialBlocks()[0].pos);
+  close(boundedSize([0,0.5,0.08]), [0.045,0.135,0.08]);
+});
+test('a rejected second pinch needs a fresh open/pinch and the cue follows the held block', () => {
+  const w = new Workbench(), h = new Hands(w);
+  const first = [-0.15,0.10,0], near = [-0.14,0.10,0], far = [-0.10,0.10,0];
+  function frame(t, firstGap, point, gap) {
+    const samples = new Map([['second', { point, gap }], ['first', { point: first, gap: firstGap }]]);
+    h.frame(samples,t);
+    return h.gripCue(samples);
+  }
+  frame(0,.04,near,.04); frame(10,.01,near,.04); frame(60,.01,near,.04);
+  frame(70,.01,near,.01); frame(120,.01,near,.01);
+  assert.equal(frame(130,.01,far,.01).text,'Open hand to try again');
+  assert.equal(w.active.hands.size,1);
+  frame(140,.01,far,.04);
+  assert.equal(frame(190,.01,far,.04).readyHand,'second');
+  frame(200,.01,far,.01);
+  assert.ok(frame(250,.01,far,.01).text.startsWith('Resizing'));
+  assert.equal(w.active.hands.size,2);
 });
 test('pinch hysteresis debounces jitter, tracking loss cancels and reacquisition requires opening', () => {
   const w = new Workbench(), h = new Hands(w), b = w.blocks[1];

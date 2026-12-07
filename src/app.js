@@ -103,7 +103,7 @@ async function enter() {
     const draw = createRenderer(gl);
     session.updateRenderState({ baseLayer: layer });
     let anchor = null;
-    let tracked = null;
+    let lastStatus = '';
     let displayedAction;
     function resetTracking() { hands.reset(); anchor = null; }
     function render(time, frame) {
@@ -117,14 +117,14 @@ async function enter() {
           displayedAction = bench.lastMessage;
           desk.draw();
         }
-        const hasHands = samples.size > 0;
-        if (tracked !== hasHands) {
-          tracked = hasHands;
-          status.textContent = modeNames[mode.value] + (hasHands
-            ? ' active. Open your hands, then pinch a block.'
-            : ' active. Show open hands. If hand joints are unavailable, exit XR to use the desktop workbench.');
+        const cue = hands.gripCue(samples);
+        const help = cue?.text ?? (samples.size ? 'Open your hands, then pinch a block.'
+          : 'Show open hands. If hand joints are unavailable, exit XR to use the desktop workbench.');
+        if (lastStatus !== help) {
+          lastStatus = help;
+          status.textContent = modeNames[mode.value] + ' active. ' + help;
         }
-        draw(layer, viewer, anchor, bench, samples);
+        draw(layer, viewer, anchor, bench, samples, cue);
       } else {
         hands.reset();
       }

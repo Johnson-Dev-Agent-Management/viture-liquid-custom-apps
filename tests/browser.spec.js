@@ -77,7 +77,7 @@ async function poseHand(page, side, point, pinch) {
     const hand = testDevice.hands[side];
     const head = testDevice.position;
     hand.poseId = 'open';
-    hand.setPin({ anchor: 'grasp', target: [head.x+point[0], head.y-0.32+point[1], head.z-0.42+point[2]], graspPinch: 1 });
+    hand.setPin({ anchor: 'grasp', target: [head.x+point[0], head.y-0.32+point[1], head.z-0.42+point[2]], graspPinch: pinch });
     hand.updatePinchValue(pinch);
   }, {side,point,pinch});
 }
@@ -159,6 +159,40 @@ test('IWER stereo rendering, two joint-tracked hands, loss, exit and AR re-entry
   });
   await expect(enter).toBeEnabled();
 });
+test('IWER same-face resize shows a retry and valid cue, scales both ways and returns to carry', async ({ page }) => {
+  await emulateHands(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Enter XR' }).click();
+  await expect(page.locator('#status')).toContainText('VR active');
+  await page.evaluate(() => testDevice.quaternion.set(-Math.sin(0.3),0,0,Math.cos(0.3)));
+  const first = [0.015,0.035,0.065], near = [0.025,0.035,0.065], far = [0.055,0.035,0.065];
+  await poseHand(page, 'left', first, 0);
+  await poseHand(page, 'right', near, 0);
+  await poseHand(page, 'left', first, 1);
+  await expect(page.locator('#note')).toHaveText('Holding Iris.');
+  await poseHand(page, 'right', near, 1);
+  await expect(page.locator('#status')).toContainText('Open hand to try again');
+  await poseHand(page, 'right', far, 1);
+  await expect(page.locator('#note')).toHaveText('Holding Iris.');
+  await poseHand(page, 'right', far, 0);
+  await expect(page.locator('#status')).toContainText('Pinch to resize');
+  await poseHand(page, 'right', far, 1);
+  await expect(page.locator('#note')).toHaveText('Resizing Iris.');
+  await expect(page.locator('#status')).toContainText('Resizing · spread or close');
+  const irisPixels = async () => Math.min(...await cubePixels(page, false));
+  const baseline = await irisPixels();
+  expect(baseline).toBeGreaterThan(100);
+  await poseHand(page, 'right', [0.085,0.035,0.065], 1);
+  await expect.poll(irisPixels).toBeGreaterThan(baseline * 1.4);
+  await poseHand(page, 'right', [0.040,0.035,0.065], 1);
+  await expect.poll(irisPixels).toBeLessThan(baseline * 0.75);
+  await poseHand(page, 'left', first, 0);
+  await expect(page.locator('#note')).toHaveText('Holding Iris.');
+  await poseHand(page, 'right', [0.11,0.035,0.16], 1);
+  await poseHand(page, 'right', [0.11,0.035,0.16], 0);
+  await expect(page.locator('#note')).toHaveText('Iris placed.');
+});
+
 test('partial setup ends the session and the page Exit XR control works on retry', async ({ page }) => {
   await emulateHands(page);
   await page.goto('/');

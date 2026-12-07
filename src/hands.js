@@ -17,6 +17,7 @@ export class Hands {
       }
       if (!samples.has(id)) this.states.delete(id);
     }
+    const closing = [];
     for (const [id, sample] of samples) {
       const { gap, point } = sample;
       const s = this.states.get(id) ?? { armed: false, down: false, since: null };
@@ -31,7 +32,7 @@ export class Hands {
         if (time - s.since >= 45) {
           s.down = !s.down;
           s.since = null;
-          if (s.down) this.bench.begin(id, point);
+          if (s.down) closing.push([id, point]);
           else this.bench.release(id);
         }
       } else {
@@ -39,5 +40,22 @@ export class Hands {
       }
       if (s.down && s.since === null) this.bench.move(id, point);
     }
+    // Establish a new grip against this frame's carried pose, whichever
+    // input source the runtime enumerated first.
+    for (const [id, point] of closing) this.bench.begin(id, point);
+  }
+
+  gripCue(samples) {
+    const active = this.bench.active;
+    if (!active) return null;
+    if (active.resize) return { text: 'Resizing · spread or close' };
+    let text = 'Touch a second spot';
+    for (const [id, { point }] of samples) {
+      if (active.hands.has(id)) continue;
+      const state = this.states.get(id);
+      if (!state?.armed || state.down) text = 'Open hand to try again';
+      else if (this.bench.canJoin(id, point)) return { text: 'Pinch to resize', readyHand: id };
+    }
+    return { text };
   }
 }
