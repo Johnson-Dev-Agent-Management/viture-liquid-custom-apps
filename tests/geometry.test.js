@@ -78,15 +78,24 @@ test('uniform resize about an off-center midpoint scales depth and hands off wit
   w.release('b');
   close(b.pos, [-0.1525,0.025,0.025]);
 });
-test('separated corners on one face or across the diagonal latch and preserve edge and aspect bounds', () => {
+test('visible-face corners scale uniformly while the original diagonal gesture stretches by axis', () => {
   const w = new Workbench(), b = w.blocks[0], c = corners(b);
   w.begin('a', c[0]);
-  assert.ok(w.canJoin('b', c[3]));
-  assert.ok(w.begin('b', c[7]));
+  assert.ok(w.begin('b', c[3]));
+  assert.equal(w.active.resize.diagonalSpan, null);
   w.move('b', [1,1,1]);
   close(b.size, [0.18,0.15,0.18]);
   w.move('b', c[0]);
   close(b.size, [0.054,0.045,0.054]);
+  w.cancel();
+
+  w.begin('a', c[0]);
+  assert.ok(w.begin('b', c[7]));
+  w.move('b', c[7].map((v,i) => v + [0.03,0.01,0][i]));
+  close(b.size, [0.15,0.11,0.12]);
+  close(b.pos, [-0.135,0.055,0]);
+  w.move('b', c[0].map(v => v-0.1));
+  close(b.size, [0.045,0.045,0.045]);
   w.cancel();
   close(b.size, initialBlocks()[0].size);
   close(b.pos, initialBlocks()[0].pos);

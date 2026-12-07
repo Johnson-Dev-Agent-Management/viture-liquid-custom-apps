@@ -126,6 +126,7 @@ test('IWER stereo rendering, two joint-tracked hands, loss, exit and AR re-entry
   await expect(page.locator('#note')).toHaveText('Holding Jade.');
   await poseHand(page, 'left', opposite, 1);
   await expect(page.locator('#note')).toHaveText('Resizing Jade.');
+  await expect(page.locator('#status')).toContainText('Stretching · move a corner');
   await poseHand(page, 'left', [-0.06,0.13,0.08], 1);
   // Give the changed joint positions a presented simulation frame.
   await page.evaluate(() => new Promise(resolve => testSession.requestAnimationFrame(resolve)));

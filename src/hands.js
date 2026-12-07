@@ -48,7 +48,9 @@ export class Hands {
   gripCue(samples) {
     const active = this.bench.active;
     if (!active) return null;
-    if (active.resize) return { text: 'Resizing · spread or close' };
+    if (active.resize) {
+      return { text: active.resize.diagonalSpan ? 'Stretching · move a corner' : 'Resizing · spread or close' };
+    }
     let text = 'Touch a second spot';
     for (const [id, { point }] of samples) {
       if (active.hands.has(id)) continue;

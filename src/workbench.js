@@ -3,7 +3,7 @@ export const minSize = 0.045;
 export const maxSize = 0.18;
 export const maxAspect = 3;
 const minGripSeparation = 0.03;
-const secondGripReach = 0.02;
+const secondGripReach = 0.024;
 const epsilon = 0.00001;
 const add = (a, b) => a.map((v, i) => v + b[i]);
 const sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -21,6 +21,12 @@ export function initialBlocks() {
 export function corners(block) {
   return Array.from({ length: 8 }, (_, index) => block.pos.map((v, axis) =>
     v + ((index & (1 << axis)) ? 1 : -1) * block.size[axis] / 2));
+}
+
+function nearestCorner(block, point) {
+  const distances = corners(block).map(corner => Math.hypot(...sub(corner, point)));
+  const closest = Math.min(...distances);
+  return closest <= 0.024 ? distances.indexOf(closest) : -1;
 }
 
 function distanceToBlock(block, point) {
@@ -99,7 +105,10 @@ export class Workbench {
     const a = this.active;
     const first = a.hands.values().next().value;
     a.hands.set(id, [...point]);
+    const firstCorner = nearestCorner(a.block, first);
+    const diagonal = firstCorner >= 0 && nearestCorner(a.block, point) === (firstCorner ^ 7);
     a.resize = {
+      diagonalSpan: diagonal ? sub(point, first) : null,
       span: Math.hypot(...sub(point, first)),
       size: [...a.block.size],
       offset: sub(a.block.pos, midpoint(first, point)),
@@ -114,11 +123,20 @@ export class Workbench {
     a.hands.set(id, [...point]);
     if (a.resize) {
       const [first, second] = a.hands.values();
-      const { span, size, offset } = a.resize;
-      const scale = clamp(Math.hypot(...sub(second, first)) / span,
-        minSize / Math.min(...size), maxSize / Math.max(...size));
-      a.block.size = size.map(edge => edge * scale);
-      a.block.pos = add(midpoint(first, second), offset.map(v => v * scale));
+      const { span, diagonalSpan, size, offset } = a.resize;
+      const separation = sub(second, first);
+      const center = midpoint(first, second);
+      if (diagonalSpan) {
+        // Preserve directional stretching for the original opposite-corner gesture.
+        a.block.size = boundedSize(separation.map((v, i) =>
+          size[i] + Math.sign(diagonalSpan[i]) * (v - diagonalSpan[i])));
+        a.block.pos = add(center, offset);
+      } else {
+        const scale = clamp(Math.hypot(...separation) / span,
+          minSize / Math.min(...size), maxSize / Math.max(...size));
+        a.block.size = size.map(edge => edge * scale);
+        a.block.pos = add(center, offset.map(v => v * scale));
+      }
     } else {
       a.block.pos = add(point, a.offset);
     }
